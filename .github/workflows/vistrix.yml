@@ -1,0 +1,29 @@
+name: Vistrix OS Plus ISO
+on:
+  workflow_dispatch:
+
+jobs:
+  iso:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            suite: trixie
+          - arch: i386
+            suite: bookworm
+    container:
+      image: debian:${{ matrix.suite }}
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+      - name: Crea la ISO
+        run: bash build.sh ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vistrix-os-plus-${{ matrix.arch }}
+          path: out/
+          compression-level: 0
+          if-no-files-found: error
