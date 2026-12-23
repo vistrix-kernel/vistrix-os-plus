@@ -9,7 +9,8 @@ case "$ARCH" in
 esac
 ROOT="$PWD"; WORK="${WORK:-/tmp/vistrix-$ARCH}"
 export DEBIAN_FRONTEND=noninteractive
-command -v lb >/dev/null || { apt-get update; apt-get install -y live-build ca-certificates; }
+apt-get update
+apt-get install -y live-build ca-certificates python3 python3-pil rsync xorriso
 rm -rf "$WORK"; mkdir -p "$WORK" "$ROOT/out"; cd "$WORK"
 
 lb config --mode debian --distribution "$SUITE" --architectures "$ARCH" \
