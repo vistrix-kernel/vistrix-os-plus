@@ -9,8 +9,16 @@ case "$ARCH" in
 esac
 ROOT="$PWD"; WORK="${WORK:-/tmp/vistrix-$ARCH}"
 export DEBIAN_FRONTEND=noninteractive
-apt-get update
-apt-get install -y live-build ca-certificates python3 python3-pil rsync xorriso
+apt_retry() {
+  for attempt in 1 2 3; do
+    apt-get -o Acquire::Retries=5 "$@" && return 0
+    apt-get -f install -y || true
+    apt-get clean
+  done
+  return 1
+}
+apt_retry update
+apt_retry install -y live-build ca-certificates python3 python3-pil rsync xorriso
 rm -rf "$WORK"; mkdir -p "$WORK" "$ROOT/out"; cd "$WORK"
 
 lb config --mode debian --distribution "$SUITE" --architectures "$ARCH" \
@@ -82,10 +90,10 @@ EOF
 
 # Pacchetti del bootloader tenuti dentro la ISO per installare anche senza rete
 if [ "$ARCH" = amd64 ]; then
-  printf '%s\n' grub-efi-amd64 grub-efi-amd64-signed shim-signed grub-pc efibootmgr mokutil keyutils \
+  printf '%s\n' grub-efi-amd64 grub-efi-amd64-signed shim-signed efibootmgr mokutil keyutils \
     > config/package-lists/pool.list.binary
 else
-  printf '%s\n' grub-pc grub-efi-ia32 efibootmgr keyutils > config/package-lists/pool.list.binary
+  printf '%s\n' grub-pc efibootmgr keyutils > config/package-lists/pool.list.binary
 fi
 
 # ---- Apertura dei file .exe / .msi ----
@@ -390,15 +398,23 @@ set -e
 export DEBIAN_FRONTEND=noninteractive
 ARCH=$(dpkg --print-architecture)
 . /usr/lib/os-release
-opt() { for p in "$@"; do apt-get install -y "$p" || echo "AVVISO: $p non installato"; done; }
+apt_try() {
+  for attempt in 1 2 3; do
+    apt-get -o Acquire::Retries=5 "$@" && return 0
+    apt-get -f install -y || true
+    apt-get clean
+  done
+  return 1
+}
+opt() { for p in "$@"; do apt_try install -y "$p" || echo "AVVISO: $p non installato"; done; }
 
 [ "$ARCH" = amd64 ] && dpkg --add-architecture i386
-apt-get update
+apt_try update
 # Wine (programmi Windows a 64 e 32 bit)
 if [ "$ARCH" = amd64 ]; then
-  apt-get install -y wine wine64 wine32:i386
+  apt_try install -y wine wine64 wine32:i386
 else
-  apt-get install -y wine wine32
+  apt_try install -y wine wine32
 fi
 
 # Driver e firmware (se uno manca, la build continua)
@@ -408,11 +424,6 @@ opt firmware-linux firmware-linux-nonfree firmware-misc-nonfree firmware-iwlwifi
     b43-fwcutter firmware-b43-installer zram-tools winetricks
 if [ "$ARCH" = amd64 ]; then
   opt firmware-intel-graphics firmware-intel-misc firmware-nvidia-graphics firmware-mediatek firmware-cirrus
-  # stesso archivio backports anche sul sistema installato, per gli aggiornamenti
-  echo "deb http://deb.debian.org/debian $VERSION_CODENAME-backports main contrib non-free non-free-firmware" \
-    > /etc/apt/sources.list.d/vistrix-backports.list
-  printf 'Package: linux-image-* linux-base linux-binary-* linux-modules-* firmware-*\nPin: release n=%s-backports\nPin-Priority: 900\n' \
-    "$VERSION_CODENAME" > /etc/apt/preferences.d/vistrix-backports
 fi
 [ -f /etc/default/zramswap ] && printf 'PERCENT=50\nALGO=lz4\n' >> /etc/default/zramswap
 
@@ -434,7 +445,15 @@ exit 0
 EOF
 chmod +x config/hooks/normal/*.chroot $INC/usr/local/bin/*
 
-lb build 2>&1 | tee "$ROOT/out/build.log"
+mkdir -p "$ROOT/out"
+build_iso() {
+  lb build 2>&1 | tee -a "$ROOT/out/build.log"
+}
+if ! build_iso; then
+  echo "Prima build non riuscita: pulizia e nuovo tentativo completo..."
+  lb clean --purge || true
+  build_iso
+fi
 iso=$(ls ./*.iso | head -n1)
 cp "$iso" "$ROOT/out/vistrix-os-plus-1.0-$ARCH.iso"
 cd "$ROOT/out" && sha256sum ./*.iso > SHA256SUMS
