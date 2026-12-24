@@ -82,10 +82,11 @@ EOF
 
 # Pacchetti del bootloader tenuti dentro la ISO per installare anche senza rete
 if [ "$ARCH" = amd64 ]; then
-  printf '%s\n' grub-efi-amd64 grub-efi-amd64-signed shim-signed grub-pc efibootmgr mokutil keyutils \
+  # grub-pc and grub-efi-amd64 conflict; keep only the EFI bootloader in the amd64 pool.
+  printf '%s\n' grub-efi-amd64 grub-efi-amd64-signed shim-signed efibootmgr mokutil keyutils \
     > config/package-lists/pool.list.binary
 else
-  printf '%s\n' grub-pc grub-efi-ia32 efibootmgr keyutils > config/package-lists/pool.list.binary
+  printf '%s\n' grub-pc efibootmgr keyutils > config/package-lists/pool.list.binary
 fi
 
 # ---- Apertura dei file .exe / .msi ----
