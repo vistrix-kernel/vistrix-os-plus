@@ -153,6 +153,15 @@ for a in pc setup term browser store note info ubuntu lubuntu; do
   cp $INC/usr/share/applications/vistrix-$a.desktop $SKEL/Desktop/
 done
 
+# Menu Start: Debian 12 (32 bit) legge l'icona V da questo file
+mkdir -p $SKEL/.config/xfce4/panel
+cat > $SKEL/.config/xfce4/panel/whiskermenu-1.rc <<'EOF'
+button-icon=/usr/share/vistrix/logo.png
+button-title=Vistrix
+show-button-title=false
+show-button-icon=true
+EOF
+
 # Dock: un lanciatore per ogni app
 i=3
 for a in pc term browser store setup note calc settings; do
